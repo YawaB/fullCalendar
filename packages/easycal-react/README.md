@@ -93,8 +93,52 @@ type EasyCalEventFormContext = {
 - `eventDrop(info)`
 - `eventResize(info)`
 - `onDateChange(info)`
+- `onEventsChange(events, info)`: called when the popup, a drag/resize or the ref API adds, updates or removes an event. `events` is the full current list (plain objects, `start`/`end` as `Date`); `info` is `{ action: 'add' | 'update' | 'remove', event }`.
 
 All can be passed as React props and remain synced without re-initializing the core instance.
+
+## Views: `initialView` and `view`
+
+- `initialView` (or `defaultView`): view used on mount.
+- `view`: controlled view. Whenever `view` (or `mode`) changes, the wrapper calls `changeView` on the calendar. When `mode` changes without `view`, `initialView` is applied again (otherwise the core falls back to the first allowed view).
+- The calendar's own toolbar buttons still switch views; pass `view` only if you want React to drive it.
+
+```tsx
+const [view, setView] = useState('week');
+
+<EasyCal view={view} events={events} />
+<button onClick={() => setView('month')}>Month</button>
+```
+
+## Events and state
+
+`events` and `resources` are reloaded into the calendar **only when their reference changes**. Re-rendering the parent with the same array keeps drags, resizes and popup edits. To keep React in sync, use `onEventsChange`:
+
+```tsx
+const [events, setEvents] = useState(initialEvents);
+
+<EasyCal
+  events={events}
+  onEventsChange={(next) => setEvents(next)}
+/>
+```
+
+Passing a new array (for example after fetching from an API) replaces the calendar's events.
+
+## Resources and `resourceFieldMap`
+
+`resourceFieldMap` only supports `id` and `label`:
+
+- `id` defaults to `id`.
+- `label` defaults to `title` (then falls back to `label`, `name`, and the id).
+
+```tsx
+<EasyCal
+  mode="timeline"
+  resources={[{ code: 'R1', name: 'Room 1' }]}
+  resourceFieldMap={{ id: 'code', label: 'name' }}
+/>
+```
 
 ## Demo patterns
 

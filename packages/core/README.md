@@ -85,6 +85,21 @@ All hooks are supported and normalized:
 - `eventClick(info)` (alias: `onEventClick`)
 - `eventDrop(info)` (alias: `eventDrag`)
 - `onDateChange(info)`
+- `onEventsChange(events, info)`: called after an event is added, updated or removed, whether from the popup, a drag/resize or the API (`addEvent`, `updateEvent`, `removeEvent`). `events` is the full current list as plain objects (same shape as the `events` option, with `start`/`end` as `Date`). `info` is `{ action: 'add' | 'update' | 'remove', event }`. It is **not** called when events are loaded through the `events` option or `setOptions`.
+
+```js
+const cal = new EasyCal('#calendar', {
+  events,
+  onEventsChange: (events, { action }) => saveToServer(events),
+});
+```
+
+## Views
+
+- Standard mode: `month`, `week`, `day`. Timeline mode: `resourceTimelineDay`, `resourceTimelineWeek`, `resourceTimelineMonth`.
+- The first view comes from `initialView` (or `defaultView`); if it is not allowed in the current mode, the first allowed view is used.
+- There is no `view` option: change the view with `cal.changeView(name)`. Changing `mode` with `setOptions` resets the view to the first allowed one, so call `changeView` afterwards if needed.
+- The month view shows every event that overlaps the day, including timed events (e.g. 09:00–11:00).
 
 ## Resource Basics
 
@@ -117,6 +132,23 @@ const resources = [
     ]
   }
 ];
+```
+
+## `resourceFieldMap`
+
+Maps your resource fields to the ones EasyCal reads. Only two keys are supported:
+
+| Key | Default | Description |
+| --- | --- | --- |
+| `id` | `id` | Field used as the resource id (matched with `event.resourceId`). |
+| `label` | `title` | Field used as the displayed label. If missing, EasyCal falls back to `title`, `label`, `name`, then the id. |
+
+```js
+new EasyCal('#calendar', {
+  mode: 'timeline',
+  resources: [{ code: 'R1', name: 'Room 1' }],
+  resourceFieldMap: { id: 'code', label: 'name' },
+});
 ```
 
 ## `resourceRenderer`
@@ -158,7 +190,8 @@ const cal = new EasyCal('#calendar', {
 cal.addEvent(event)
 cal.removeEvent(id)
 cal.updateEvent(id, patch)
-cal.getEvents()
+cal.getEvents()        // normalized internal events
+cal.exportEvents()     // plain event objects (same as onEventsChange)
 cal.changeView(viewName)
 cal.next()
 cal.prev()

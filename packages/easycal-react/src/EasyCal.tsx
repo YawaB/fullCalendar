@@ -18,8 +18,15 @@ export type EasyCalEventInfo = {
 };
 
 export type EasyCalResourceFieldMap = {
+  /** Field read as the resource id. Default: `id`. */
   id?: string;
+  /** Field read as the resource label. Default: `title`. */
   label?: string;
+};
+
+export type EasyCalEventsChangeInfo = {
+  action: 'add' | 'update' | 'remove';
+  event: any;
 };
 
 export type EasyCalResourceRenderer = (resource: any) => ReactNode | HTMLElement | string;
@@ -37,6 +44,12 @@ export type EasyCalEventFormContext = {
 
 export type EasyCalProps = {
   initialDate?: string | Date;
+  /** View used on mount (ignored when `view` is set). */
+  initialView?: string;
+  /** Controlled view: changing it calls `changeView` on the calendar. */
+  view?: string;
+  mode?: 'standard' | 'timeline';
+  events?: any[];
   className?: string;
   style?: CSSProperties;
   resources?: any[];
@@ -48,6 +61,8 @@ export type EasyCalProps = {
   eventClick?: (info: EasyCalEventInfo) => void;
   eventDrop?: (info: EasyCalEventInfo) => void;
   eventResize?: (info: EasyCalEventInfo) => void;
+  /** Called after the popup, drag/resize or the ref API adds, updates or removes an event. */
+  onEventsChange?: (events: any[], info: EasyCalEventsChangeInfo) => void;
   [key: string]: any;
 };
 
@@ -102,8 +117,10 @@ function toCoreEventFormRenderer(renderer?: (context: EasyCalEventFormContext) =
 }
 
 function buildBoundOptions(propsRef: React.MutableRefObject<EasyCalProps>, lastAppliedDateRef: React.MutableRefObject<string | null>) {
+  const { view, ...rest } = propsRef.current;
   return {
-    ...propsRef.current,
+    ...rest,
+    initialView: view ?? rest.initialView,
     resourceRenderer: toCoreResourceRenderer(propsRef.current.resourceRenderer),
     eventFormRenderer: toCoreEventFormRenderer(propsRef.current.eventFormRenderer),
     onDateChange: (info: EasyCalEventInfo) => {
@@ -116,6 +133,7 @@ function buildBoundOptions(propsRef: React.MutableRefObject<EasyCalProps>, lastA
     eventClick: (info: EasyCalEventInfo) => propsRef.current.eventClick?.(normalizeInfo(info)),
     eventDrop: (info: EasyCalEventInfo) => propsRef.current.eventDrop?.(normalizeInfo(info)),
     eventResize: (info: EasyCalEventInfo) => propsRef.current.eventResize?.(normalizeInfo(info)),
+    onEventsChange: (events: any[], info: EasyCalEventsChangeInfo) => propsRef.current.onEventsChange?.(events, info),
   };
 }
 
@@ -124,6 +142,9 @@ const EasyCal = forwardRef<EasyCalRef, EasyCalProps>(function EasyCal(props, ref
   const instanceRef = useRef<any>(null);
   const propsRef = useRef<EasyCalProps>(props);
   const lastAppliedDateRef = useRef<string | null>(null);
+  const lastEventsRef = useRef<any[] | undefined>(undefined);
+  const lastResourcesRef = useRef<any[] | undefined>(undefined);
+  const lastModeRef = useRef<string | undefined>(props.mode);
 
   propsRef.current = props;
 
@@ -144,6 +165,8 @@ const EasyCal = forwardRef<EasyCalRef, EasyCalProps>(function EasyCal(props, ref
     if (!containerRef.current) return;
 
     instanceRef.current = new (EasyCalCore as any)(containerRef.current, buildBoundOptions(propsRef, lastAppliedDateRef));
+    lastEventsRef.current = propsRef.current.events;
+    lastResourcesRef.current = propsRef.current.resources;
 
     return () => {
       instanceRef.current?.destroy?.();
@@ -154,8 +177,29 @@ const EasyCal = forwardRef<EasyCalRef, EasyCalProps>(function EasyCal(props, ref
   useEffect(() => {
     const instance = instanceRef.current;
     if (!instance?.setOptions) return;
-    instance.setOptions(buildBoundOptions(propsRef, lastAppliedDateRef));
+
+    const options: Record<string, any> = buildBoundOptions(propsRef, lastAppliedDateRef);
+    // Only reload events/resources when their reference changed: reloading on every render
+    // would wipe drags, resizes and popup edits made inside the calendar.
+    if (props.events === lastEventsRef.current) delete options.events;
+    else lastEventsRef.current = props.events;
+    if (props.resources === lastResourcesRef.current) delete options.resources;
+    else lastResourcesRef.current = props.resources;
+    delete options.initialView;
+
+    instance.setOptions(options);
   }, [props]);
+
+  useEffect(() => {
+    const instance = instanceRef.current;
+    const modeChanged = lastModeRef.current !== props.mode;
+    lastModeRef.current = props.mode;
+    if (!instance?.changeView) return;
+
+    // setOptions resets the view to the first allowed one when the mode changes.
+    const target = props.view ?? (modeChanged ? props.initialView : undefined);
+    if (target && target !== instance.currentView) instance.changeView(target);
+  }, [props.view, props.mode]);
 
   useEffect(() => {
     const instance = instanceRef.current;

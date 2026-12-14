@@ -41,6 +41,7 @@ const DEFAULT_OPTIONS = {
   eventDrag: null,
   eventResize: null,
   eventFormRenderer: null,
+  onEventsChange: null,
   plugins: ['interaction', 'popup'],
 };
 
@@ -184,10 +185,31 @@ export default class CalendarCore {
     this.render();
   }
 
-  addEvent(event) { const e = this.eventModel.add(event); this.render(); return e; }
-  removeEvent(id) { this.eventModel.remove(id); this.render(); }
-  updateEvent(id, patch) { const e = this.eventModel.update(id, patch); this.render(); return e; }
+  addEvent(event) { const e = this.eventModel.add(event); this.render(); this._emitEventsChange('add', e); return e; }
+  removeEvent(id) { const e = this.eventModel.byId(id); this.eventModel.remove(id); this.render(); this._emitEventsChange('remove', e); }
+  updateEvent(id, patch) { const e = this.eventModel.update(id, patch); this.render(); if (e) this._emitEventsChange('update', e); return e; }
   getEvents() { return this.eventModel.all(); }
+
+  /** Plain event objects (same shape as the `events` option) reflecting the current state. */
+  exportEvents() {
+    return this.eventModel.all().map(e => ({
+      ...e.raw,
+      id: e.id,
+      title: e.title,
+      start: new Date(e.start),
+      end: new Date(e.end),
+      allDay: e.allDay,
+      resourceId: e.resourceId,
+      ...(e.color != null ? { color: e.color } : {}),
+      ...(e.textColor != null ? { textColor: e.textColor } : {}),
+    }));
+  }
+
+  _emitEventsChange(action, event) {
+    const callback = this.options.onEventsChange;
+    if (typeof callback !== 'function') return;
+    callback(this.exportEvents(), { action, event: event || null });
+  }
 
   setOptions(nextOptions = {}) {
     const previousMode = this.mode;

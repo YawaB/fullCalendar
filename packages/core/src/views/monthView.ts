@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { endOfMonth, endOfWeek, getDaysInRange, isToday, startOfMonth, startOfWeek } from '../core/timeUtils';
+import { addDays, endOfMonth, endOfWeek, getDaysInRange, isToday, startOfMonth, startOfWeek } from '../core/timeUtils';
 import { renderEventBlock } from '../components/eventRenderer';
 
 export default function monthView(calendar) {
@@ -20,7 +20,11 @@ export default function monthView(calendar) {
   html += '</div><div class="ec-month-grid">';
 
   days.forEach(day => {
-    const dayEvents = events.filter(e => e.start <= day && e.end >= day);
+    // Overlap with the whole day [dayStart, nextDayStart): timed events (e.g. 09:00-11:00)
+    // must be shown, and an end exactly at midnight does not spill onto the next day.
+    const dayStart = day;
+    const nextDayStart = addDays(day, 1);
+    const dayEvents = events.filter(e => e.start < nextDayStart && (e.end > dayStart || (e.end.getTime() === e.start.getTime() && e.start >= dayStart)));
     const muted = day.getMonth() !== currentDate.getMonth() ? 'ec-muted' : '';
     const today = isToday(day) ? 'ec-today' : '';
 
